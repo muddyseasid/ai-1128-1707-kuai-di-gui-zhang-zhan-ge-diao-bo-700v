@@ -24,12 +24,18 @@ def replay_spillover_sheet(slot_occupancy_fit, compartment_check_holdout):
                      slot_occupancy_calibration_bins(all_pairs), acceptable, reason, slot_occupancy_metric_name())
 
 
-def review_slot_occupancy(compartment_scan, slot_occupancy, compartment_check_report):
+def review_slot_occupancy(compartment_scan, slot_occupancy, compartment_check_report, bank_check=None):
     evidence = slot_occupancy.feature_evidence
     group = compartment_check_report.groups.get(compartment_scan.pickup_class)
     reason = None
     requires_review = False
-    if not evidence.slot_occupancy_known_group or evidence.slot_occupancy_group_support < MIN_GROUP:
+    bank = None if bank_check is None else bank_check.bank
+    interval_trusted = True
+    if bank_check is not None and not bank_check.trusted:
+        # 本柜回执池没通过回验：没有可信占格区间，转人工，大格额度留给别的单。
+        reason, requires_review = 'bank_interval_untrusted', True
+        interval_trusted = False
+    elif not evidence.slot_occupancy_known_group or evidence.slot_occupancy_group_support < MIN_GROUP:
         reason, requires_review = 'unknown_or_sparse_cohort', True
     elif len(evidence.missing) >= 2:
         reason, requires_review = 'insufficient_readings', True
@@ -41,11 +47,13 @@ def review_slot_occupancy(compartment_scan, slot_occupancy, compartment_check_re
         reason = 'local_baseline_better'
     chosen = slot_occupancy.slot_occupancy_baseline if reason else slot_occupancy.value
     band = group.slot_occupancy_error_width if group and group.count >= MIN_GROUP else compartment_check_report.overall.slot_occupancy_error_width
+    if bank_check is not None and bank_check.trusted and bank_check.band is not None:
+        band = bank_check.band
     width = band if band is not None else TARGET_MAX
     lower, upper = max(0.0, chosen - width), min(TARGET_MAX, chosen + width)
     # Blend expected severity with the holdout-based upper scenario.
     slot_occupancy_exposure = .70 * chosen + .30 * upper if reason is None else upper
-    return CompartmentCheck(chosen, lower, upper, reason, requires_review, slot_occupancy_exposure)
+    return CompartmentCheck(chosen, lower, upper, reason, requires_review, slot_occupancy_exposure, interval_trusted, bank)
 
 
 def compartment_check_register(compartment_scans, slot_occupancys, compartment_check_report):

@@ -7,7 +7,11 @@ const reasons = {
   requires_evidence:'读数待补查', budget_exhausted:'额度已满', area_limit:'片区额度已满', cohort_limit:'分类额度已满',
   unknown_or_sparse_cohort:'分类样本不足', insufficient_readings:'关键读数缺失', outlying_signals:'多项读数超出历史范围',
   local_baseline_better:'该类使用历史基线', baseline_better:'使用历史基线', holdout_too_small:'回验样本不足',
+  replay_regression:'回放大件漏派增多，转待核', bank_interval_untrusted:'本柜回执未通过回验，无可信区间',
+  untrusted_interval:'无可信占格区间，转人工',
 };
+const receiptNames = {self_sufficient:'本柜回执自足', borrowed:'借入邻柜回执', no_compatible_donor:'无相容邻柜，不借',
+  pool_too_small:'回执池不足，不借'};
 const getReason = value => reasons[value] || (value?.startsWith('channel_exhausted') ? '专用渠道用满' : '按单据保护规则留置');
 const format = n => typeof n === 'number' ? new Intl.NumberFormat('zh-CN', {maximumFractionDigits: 2}).format(n) : '—';
 let preview, picked, requestCount = 0, detailCount = 0;
@@ -79,6 +83,14 @@ async function select(key){
     pair(details, '距截止', `${format(ticket.remaining_hours)} 小时`);
     pair(details, '单据修订', `R${data.evidence.revision}`);
     if(data.review.fallback) pair(details, '预测依据', getReason(data.review.fallback));
+    const source = data.receipt_source;
+    if(source){
+      pair(details, '回执来源', receiptNames[source.receipt_source] || source.receipt_source);
+      if(source.donors?.length) pair(details, '借入邻柜', source.donors.join(' / '));
+      if(source.late_receipts) pair(details, '晚到回执', `${source.late_receipts} 条未参与训练和回验`);
+      pair(details, '占格区间', source.interval_trusted ? `${format(source.interval[0])}–${format(source.interval[1])}（可信）` : '无可信区间，转人工');
+      if(source.replay_pending) pair(details, '回放核对', '同额度下长占大件漏派多于现行派法');
+    }
     for(const [label,value] of Object.entries(data.measurements)) pair(details, label, format(value));
     for(const item of data.indicators) pair(details, item.label, `${format(item.value)}${item.uses_imputation ? ' · 含补值' : ''}`);
     const proof = ticket.operational_evidence;
@@ -106,8 +118,26 @@ function stats(){
   pair(review,'误差指标',preview.backcheck.metric);
   pair(review,'模型 / 历史基线',`${format(preview.backcheck.overall.model_loss)} / ${format(preview.backcheck.overall.baseline_loss)}`);
   pair(review,'历史高风险覆盖',`${preview.replay.model.exposed-preview.replay.model.missed} / ${preview.replay.model.exposed}`);
+  const trust = preview.plan.bank_trust || {};
+  const trustedBanks = Object.values(trust).filter(item => item.trusted).length;
+  pair(review,'柜点回执',`${trustedBanks} / ${Object.keys(trust).length} 个柜点有可信占格区间`);
+  const guard = preview.replay_guard?.review_cohorts || [];
+  if(guard.length) pair(review,'回放大件核对',`${guard.join(' / ')} 单类漏派增多，转待核`);
   preview.channels.forEach((channel,index) => pair(review,channel,`${audit.channels_used[index]} 已用 · ${audit.reserved[index]} 留储 · ${audit.channels_remaining[index]} 余量`));
-  $('evidence').replaceChildren(review);
+  const pending = preview.plan.rows.filter(row => row.status === 'held' && (row.reason === 'untrusted_interval' || row.reason === 'replay_regression'));
+  const pendingList = node('div', null, 'pending-list');
+  pendingList.append(node('h3', `待核 ${pending.length} 张`));
+  for(const row of pending){
+    const entry = node('div', null, 'pending-row');
+    const evidence = row.review_evidence || {};
+    entry.append(node('strong', row.key), node('span', receiptNames[evidence.receipt_source] || evidence.receipt_source || '—'),
+                 node('span', evidence.interval_trusted ? `区间 ${format(evidence.interval?.[0])}–${format(evidence.interval?.[1])}` : '无可信区间'),
+                 node('em', getReason(row.reason)));
+    pendingList.append(entry);
+  }
+  const evidence = node('div');
+  evidence.append(review, pendingList);
+  $('evidence').replaceChildren(evidence);
 }
 
 async function refresh(budget){

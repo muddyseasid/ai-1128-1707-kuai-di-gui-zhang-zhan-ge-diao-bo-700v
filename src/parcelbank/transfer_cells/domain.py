@@ -1,4 +1,4 @@
-from ..settings import COHORTS
+from ..settings import COHORTS, LARGE_PARCEL_LITRES
 
 
 
@@ -11,7 +11,7 @@ def spillover_sheet_protected_units(spillover_sheet_capacity):
 def spillover_sheet_eligibility(compartment_scan, hours):
     """大件包裹需要对应的大格口。"""
     age, volume, rain = compartment_scan.values
-    big = (volume or 0) > 29
+    big = (volume or 0) > LARGE_PARCEL_LITRES
     business = compartment_scan.pickup_class == COHORTS[2]
     if business and hours < 4 and (rain or 0) >= 12:
         return (0, 1, 1), 'office_pickup_window', '雨天写字楼预约临近，暂停调拨', 1.0

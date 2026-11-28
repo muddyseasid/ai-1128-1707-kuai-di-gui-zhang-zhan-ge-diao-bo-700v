@@ -99,7 +99,7 @@ def test_audit_endpoints_read_existing_plan_and_model_reports(client):
     from parcelbank.settings import DEFAULT_BUDGET
     locker_transfer_log_history = client.get('/api/dispatch-history',params={'area':'东区-1'})
     assert locker_transfer_log_history.status_code == 200 and 'rows' in locker_transfer_log_history.json()
-    for path in ['/api/model/dispersion','/api/model/worst-cases?limit=3','/api/model/release-gate','/api/budget-curve?maximum=15&step=5']:
+    for path in ['/api/model/dispersion','/api/model/worst-cases?limit=3','/api/model/release-gate','/api/model/receipts','/api/plan/pending-review','/api/budget-curve?maximum=15&step=5']:
         response = client.get(path)
         assert response.status_code == 200, (path,response.text)
     spillover_sheet_unmet = client.get('/api/plan/unmet').json()

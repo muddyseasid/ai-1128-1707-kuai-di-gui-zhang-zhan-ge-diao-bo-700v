@@ -39,10 +39,13 @@ class CompartmentCheck:
     fallback: str | None
     requires_review: bool
     action_risk: float
+    interval_trusted: bool = True
+    bank: str | None = None
 
     def serialize(self):
         return {
             'forecast': round(self.chosen, 4), 'lower': round(self.lower, 4),
             'upper': round(self.upper, 4), 'fallback': self.fallback,
             'requires_review': self.requires_review, 'action_risk': round(self.action_risk, 4),
+            'interval_trusted': self.interval_trusted, 'bank': self.bank,
         }

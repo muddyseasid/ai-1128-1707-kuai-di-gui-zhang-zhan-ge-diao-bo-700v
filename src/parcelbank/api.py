@@ -119,17 +119,27 @@ def create_app(spillover_sheet_desk=None, locker_transfer_log=None):
         from .locker_replay.service import locker_transfer_log_eligibility
         return locker_transfer_log_eligibility(spillover_sheet_desk.compartment_check_report)
 
+    @app.get('/api/model/receipts')
+    def receipt_policy():
+        return {'borrowing': spillover_sheet_desk.receipt_borrowing(), 'banks': spillover_sheet_desk.bank_trust()}
+
     @app.get('/api/plan/unmet')
     def unmet_review():
         from .transfer_cells.service import spillover_sheet_unmet
-        from .transfer_cells.service import prepare_spillover_sheet, propose_spillover_sheet_line
-        candidates = [propose_spillover_sheet_line(row, spillover_sheet_desk.forecasts[key], spillover_sheet_desk.scan_revision_window.scan_revision_frozen_at) for key, row in spillover_sheet_desk.active_compartment_scans.items()]
+        from .transfer_cells.service import prepare_spillover_sheet
+        candidates = spillover_sheet_desk.plan_candidates(DEFAULT_BUDGET)
         return {'rows': spillover_sheet_unmet(candidates, prepare_spillover_sheet(candidates, spillover_sheet_desk.spillover_sheet_capacity(DEFAULT_BUDGET)))}
+
+    @app.get('/api/plan/pending-review')
+    def pending_review():
+        return spillover_sheet_desk.pending_review_register()
 
     @app.get('/api/budget-curve')
     def curve(maximum: int = Query(30, ge=5, le=80), step: int = Query(5, ge=1, le=15)):
         from .locker_balance.service import spillover_sheet_budget_curve
-        return {'rows': spillover_sheet_budget_curve(spillover_sheet_desk.slot_occupancy_model, spillover_sheet_desk.compartment_check_report, spillover_sheet_desk.compartment_scan_population.compartment_check_holdout, maximum, step)}
+        return {'rows': spillover_sheet_budget_curve(spillover_sheet_desk.slot_occupancy_model, spillover_sheet_desk.compartment_check_report,
+                                                     spillover_sheet_desk.compartment_scan_population.compartment_check_holdout, maximum, step,
+                                                     bank_models=spillover_sheet_desk.bank_models, bank_checks=spillover_sheet_desk.bank_checks)}
 
     @app.get('/api/releases/{version}/summary')
     def release_summary(version: int):

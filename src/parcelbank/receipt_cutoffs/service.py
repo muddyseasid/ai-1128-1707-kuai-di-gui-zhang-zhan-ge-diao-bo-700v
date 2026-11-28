@@ -11,6 +11,7 @@ def reconstruct_compartment_scan_history(compartment_scans, pickup_confirmations
     compartment_check_holdout = []
     live = []
     excluded = Counter()
+    late_receipts_by_bank = Counter()
     evidence = pickup_confirmation_index(pickup_confirmations)
     for key, versions in sorted(index_compartment_scans(compartment_scans).items()):
         original = compartment_scan_first_arrival(versions)
@@ -31,7 +32,9 @@ def reconstruct_compartment_scan_history(compartment_scans, pickup_confirmations
         if not slot_occupancy_fitting and original.first_scan_at < scan_revision_window.compartment_check_holdout_start:
             excluded['embargo'] += 1
             continue
-        label_cutoff = scan_revision_window.slot_occupancy_fit_end if slot_occupancy_fitting else scan_revision_window.compartment_check_holdout_end
+        window_cutoff = scan_revision_window.slot_occupancy_fit_end if slot_occupancy_fitting else scan_revision_window.compartment_check_holdout_end
+        # 首班派单截止后才到的回执算晚到记录，不参与训练和回验。
+        label_cutoff = scan_revision_window.label_cutoff(window_cutoff)
         at_dispatch = min(label_cutoff, original.first_scan_at + timedelta(hours=HISTORIC_SNAPSHOT_HOURS))
         record = compartment_scan_available_at(versions, at_dispatch)
         if record is None:
@@ -40,10 +43,20 @@ def reconstruct_compartment_scan_history(compartment_scans, pickup_confirmations
         pickup_confirmation_evidence, reason = match_pickup_confirmation(record, evidence, label_cutoff)
         if pickup_confirmation_evidence is None:
             excluded[reason] += 1
+            if reason == 'late_receipt':
+                late_receipts_by_bank[record.locker_bank] += 1
             continue
         (historic if slot_occupancy_fitting else compartment_check_holdout).append(CompartmentScanEvidence(record, pickup_confirmation_evidence))
+    # 防样本泄漏：回验只认训练没见过的包裹。
+    trained = {pair.compartment_scan.key for pair in historic}
+    leaked = [pair for pair in compartment_check_holdout if pair.compartment_scan.key in trained]
+    if leaked:
+        excluded['leaked_holdout'] += len(leaked)
+        compartment_check_holdout = [pair for pair in compartment_check_holdout if pair.compartment_scan.key not in trained]
     sequence = lambda item: (item.compartment_scan.first_scan_at, item.compartment_scan.key)
-    return CompartmentScanWindowedPopulation(tuple(sorted(historic, key=sequence)), tuple(sorted(compartment_check_holdout, key=sequence)), tuple(live), dict(excluded), scan_revision_window)
+    return CompartmentScanWindowedPopulation(tuple(sorted(historic, key=sequence)), tuple(sorted(compartment_check_holdout, key=sequence)), tuple(live), dict(excluded), scan_revision_window,
+                                             dict(late_receipts_by_bank))
+
 
 
 def trace_scan_revision(compartment_scan_population: CompartmentScanWindowedPopulation, key: str):

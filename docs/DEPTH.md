@@ -7,10 +7,10 @@
 | 模块 | 职责 | 子包 | 核心源码 | 独立验证 |
 | --- | --- | --- | --- | --- |
 | M1 | 单据接收与隔离 | locker_scans | `src/parcelbank/locker_scans/service.py` `src/parcelbank/locker_scans/contracts.py` | `tests/test_locker_scans.py` |
-| M2 | 时点修订与回执切片 | receipt_cutoffs | `src/parcelbank/receipt_cutoffs/service.py` `src/parcelbank/receipt_cutoffs/contracts.py` | `tests/test_receipt_cutoffs.py` |
+| M2 | 时点修订与回执切片 | receipt_cutoffs | `src/parcelbank/receipt_cutoffs/service.py` `src/parcelbank/receipt_cutoffs/borrowing.py` | `tests/test_receipt_cutoffs.py` `tests/test_receipt_borrowing.py` |
 | M3 | 信号编码与样本分布 | parcel_signals | `src/parcelbank/parcel_signals/service.py` `src/parcelbank/parcel_signals/contracts.py` | `tests/test_parcel_signals.py` |
 | M4 | 模型训练和单据估值 | dwell_neighbors | `src/parcelbank/dwell_neighbors/service.py` `src/parcelbank/dwell_neighbors/contracts.py` | `tests/test_dwell_neighbors.py` |
-| M5 | 基线回验与拒识 | locker_replay | `src/parcelbank/locker_replay/service.py` `src/parcelbank/locker_replay/contracts.py` | `tests/test_locker_replay.py` |
+| M5 | 基线回验与拒识 | locker_replay | `src/parcelbank/locker_replay/service.py` `src/parcelbank/locker_replay/banks.py` | `tests/test_locker_replay.py` `tests/test_receipt_borrowing.py` |
 | M6 | 工位和容量分派 | transfer_cells | `src/parcelbank/transfer_cells/service.py` `src/parcelbank/transfer_cells/contracts.py` | `tests/test_transfer_cells.py` |
 | M7 | 渠道会计和历史效果回放 | locker_balance | `src/parcelbank/locker_balance/service.py` `src/parcelbank/locker_balance/contracts.py` | `tests/test_locker_balance.py` |
 | M8 | 签发事务、重试与归档 | parcel_handoff | `src/parcelbank/parcel_handoff/service.py` `src/parcelbank/parcel_handoff/contracts.py` | `tests/test_parcel_handoff.py` |
@@ -31,3 +31,8 @@
 | TRAP-19 | 裁决顺序随输入排序变化 | `src/parcelbank/transfer_cells/service.py` | `tests/test_transfer_cells.py::test_trap_19_priority_is_order_independent` |
 | TRAP-23 | 隔离窗边界被重复归档 | `src/parcelbank/receipt_cutoffs/service.py` | `tests/test_receipt_cutoffs.py::test_trap_23_embargo_membership_is_half_open` |
 | TRAP-26 | 旧版本覆盖签发 | `src/parcelbank/parcel_handoff/service.py` | `tests/test_parcel_handoff.py::test_trap_26_stale_version_preserves_signed_document` |
+| TRAP-61 | 首班截止后的晚到回执混入训练或回验 | `src/parcelbank/receipt_cutoffs/service.py` `src/parcelbank/receipt_cutoffs/contracts.py` | `tests/test_receipt_borrowing.py::test_first_shift_cutoff_marks_later_receipts_late` |
+| TRAP-62 | 回验复用训练见过的包裹造成泄漏 | `src/parcelbank/receipt_cutoffs/service.py` `src/parcelbank/receipt_cutoffs/borrowing.py` | `tests/test_receipt_borrowing.py::test_holdout_cannot_reuse_a_training_package` |
+| TRAP-63 | 借入画像不相容的邻柜掩盖大件占格偏差 | `src/parcelbank/receipt_cutoffs/borrowing.py` | `tests/test_receipt_borrowing.py::test_borrow_only_compatible_neighbour_banks` |
+| TRAP-64 | 回执池未过回验仍使用区间自动派工 | `src/parcelbank/locker_replay/banks.py` `src/parcelbank/locker_replay/service.py` | `tests/test_receipt_borrowing.py::test_untrusted_bank_routes_to_manual_without_a_trusted_interval` |
+| TRAP-65 | 回放大件回归仍占用大格额度 | `src/parcelbank/locker_balance/service.py` `src/parcelbank/workflow.py` | `tests/test_receipt_borrowing.py::test_replay_guard_holds_only_large_orders_of_a_regressed_cohort` |
